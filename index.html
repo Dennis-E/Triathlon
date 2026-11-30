@@ -451,18 +451,19 @@
 
     <!-- Import Actions -->
     <div class="mb-12 flex flex-col items-center gap-4">
+      <h2 class="text-sm font-semibold text-slate-300">Import from</h2>
       <div class="flex flex-wrap items-start justify-center gap-6">
-        <div class="flex flex-col items-center gap-3">
+        <div class="flex w-48 max-w-full flex-col items-center gap-3">
           <button
             id="stravaIngestBtn"
             type="button"
             onclick="handleStravaIngest()"
-            class="inline-flex items-center space-x-2.5 bg-[#FC4C02] hover:bg-[#e04402] active:bg-[#c73d02] text-white font-semibold px-6 py-3 rounded-xl shadow-lg shadow-orange-600/20 transition text-sm"
+            class="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-[#FC4C02] px-4 text-sm font-semibold text-white shadow-lg shadow-orange-600/20 transition hover:bg-[#e04402] active:bg-[#c73d02]"
           >
             <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
               <path d="M15.387 17.944l-2.089-4.116h-3.065L15.387 24l5.15-10.172h-3.066m-7.008-5.599l2.836 5.598h4.172L8.22 0 3 9.828h4.172"/>
             </svg>
-            <span>Import Strava</span>
+            <span>Strava</span>
           </button>
           <a
             href="./docs/strava-export-how-to.html"
@@ -473,17 +474,17 @@
             How to export from Strava
           </a>
         </div>
-        <div class="flex flex-col items-center gap-3">
+        <div class="flex w-48 max-w-full flex-col items-center gap-3">
           <button
             id="trainingPeaksIngestBtn"
             type="button"
             onclick="handleTrainingPeaksIngest()"
-            class="inline-flex items-center gap-2.5 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500"
+            class="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-indigo-600 px-4 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500"
           >
             <svg class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M2.5 18.5 8.1 8.1l3.1 5.8 2.1-3.8 5.7 8.4H2.5Zm11.4 0h7.6l-3.8-5.6-3.8 5.6Z" />
             </svg>
-            <span>Import TrainingPeaks</span>
+            <span>TrainingPeaks</span>
           </button>
           <a
             href="./docs/trainingpeaks-export-how-to.html"
@@ -494,14 +495,25 @@
             How to export from TrainingPeaks
           </a>
         </div>
-        <div class="flex flex-col items-center gap-3">
+        <div class="flex w-48 max-w-full flex-col items-center gap-3">
           <button id="appleHealthIngestBtn" type="button" onclick="handleAppleHealthIngest()"
-            class="inline-flex items-center gap-2.5 rounded-lg bg-rose-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-600/20 transition hover:bg-rose-500">
+            class="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white shadow-lg shadow-rose-600/20 transition hover:bg-rose-500">
             <i data-lucide="heart-pulse" class="h-5 w-5 shrink-0" aria-hidden="true"></i>
-            <span>Import Apple Health</span>
+            <span>Apple Health</span>
           </button>
           <a href="./docs/apple-health-export-how-to.html" target="_blank" rel="noopener noreferrer"
             class="text-xs text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/70 underline-offset-4 transition">How to export from Apple Health</a>
+        </div>
+        <div class="flex w-48 max-w-full flex-col items-center gap-3">
+          <button id="garminIngestBtn" type="button" disabled aria-describedby="garminImportStatus"
+            class="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2.5 rounded-lg bg-slate-700 px-4 text-sm font-semibold text-slate-300">
+            <span class="flex h-10 w-32 items-center justify-center overflow-hidden">
+              <img src="https://cdn.jsdelivr.net/npm/simple-icons@13.13.0/icons/garmin.svg" alt="Garmin" class="h-auto w-full max-w-none shrink-0 invert">
+            </span>
+          </button>
+          <span id="garminImportStatus" class="text-xs text-slate-400">Coming soon</span>
+          <a href="./docs/garmin-export-how-to.html" target="_blank" rel="noopener noreferrer"
+            class="text-xs text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/70 underline-offset-4 transition">How to export from Garmin</a>
         </div>
       </div>
       <p id="appleHealthImportStatus" role="status" aria-live="polite" class="max-w-2xl text-center text-xs text-rose-200"></p>

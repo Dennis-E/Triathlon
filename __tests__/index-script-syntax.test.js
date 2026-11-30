@@ -972,7 +972,7 @@ describe('index.html inline script syntax', () => {
 
     expect(html).toContain('id="stravaIngestBtn"');
     expect(html).toContain('id="trainingPeaksIngestBtn"');
-    expect(html).toMatch(/id="trainingPeaksIngestBtn"[\s\S]*?<svg class="h-5 w-5 shrink-0"[\s\S]*?<span>Import TrainingPeaks<\/span>/);
+    expect(html).toMatch(/id="trainingPeaksIngestBtn"[\s\S]*?<svg class="h-5 w-5 shrink-0"[\s\S]*?<span>TrainingPeaks<\/span>/);
     expect(html).toContain('onclick="handleTrainingPeaksIngest()"');
     expect(dashboardImportSource).toContain('input.multiple = true');
     expect(dashboardImportSource).toContain('Array.from(event.target.files || [])');
@@ -986,6 +986,32 @@ describe('index.html inline script syntax', () => {
     expect(trainingPeaksGuide).toContain('Workout Summary');
     expect(trainingPeaksGuide).toContain('select all of the ZIP archives together');
     expect(trainingPeaksGuide).not.toContain('No internet transmission');
+  });
+
+  it('offers Garmin export instructions while clearly disabling the upcoming import', () => {
+    const garminGuide = fs.readFileSync(path.join(__dirname, '../docs/garmin-export-how-to.html'), 'utf8');
+
+    expect(html).toMatch(/id="garminIngestBtn"[^>]*\bdisabled\b[^>]*aria-describedby="garminImportStatus"/);
+    expect(html).toContain('id="garminImportStatus"');
+    expect(html).toContain('Coming soon');
+    expect(html).toContain('./docs/garmin-export-how-to.html');
+    expect(garminGuide).toContain('https://www.garmin.com/de-DE/account/datamanagement/');
+    expect(garminGuide).toContain('Request Data Export');
+    expect(garminGuide).toContain('up to 30 days');
+    expect(garminGuide).toContain('DI-Connect-Fitness-Uploaded-Files');
+    expect(garminGuide).toContain('cannot yet import this export');
+  });
+
+  it('groups equally sized source buttons under one import heading and uses the Garmin logo', () => {
+    expect(html).toContain('>Import from</h2>');
+    ['stravaIngestBtn', 'trainingPeaksIngestBtn', 'appleHealthIngestBtn', 'garminIngestBtn'].forEach(id => {
+      const button = html.match(new RegExp(`<button\\s[^>]*id="${id}"[^>]*>`));
+      expect(button).not.toBeNull();
+      expect(button[0]).toContain('h-12 w-full');
+    });
+    expect(html).toContain('simple-icons@13.13.0/icons/garmin.svg" alt="Garmin"');
+    expect(html).toContain('flex h-10 w-32 items-center justify-center overflow-hidden');
+    expect(html).toContain('alt="Garmin" class="h-auto w-full max-w-none shrink-0 invert"');
   });
 
   it('places the factual import stage above the progress bar', () => {

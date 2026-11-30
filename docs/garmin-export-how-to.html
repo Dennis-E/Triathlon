@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TriAnalytica - Export Garmin Data</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-full bg-slate-950 text-slate-100 antialiased">
+  <header class="border-b border-slate-800 px-6 py-4">
+    <div class="mx-auto flex max-w-3xl items-center justify-between gap-4">
+      <img src="../assets/logo.png" alt="TriAnalytica" class="h-8 w-auto">
+      <a href="../index.html" class="text-sm text-indigo-300 underline underline-offset-4">Back to dashboard</a>
+    </div>
+  </header>
+  <main class="mx-auto max-w-3xl px-6 py-10">
+    <h1 class="text-2xl font-semibold">Export Garmin data</h1>
+    <p class="mt-4 text-sm leading-relaxed text-slate-300">Request a complete export of your Garmin account data through the Garmin Account Management Center.</p>
+    <ol class="mt-6 list-decimal space-y-4 pl-5 text-sm leading-relaxed text-slate-200">
+      <li>Open <a href="https://www.garmin.com/de-DE/account/datamanagement/" target="_blank" rel="noopener noreferrer" class="text-indigo-300 underline underline-offset-4">Garmin Account Data Management</a> and sign in.</li>
+      <li>Select <strong>Export Your Data</strong>, then <strong>Request Data Export</strong>. The labels may appear in your account language.</li>
+      <li>Wait for Garmin to email you a download link. Garmin says this usually takes 48 hours but can take up to 30 days.</li>
+      <li>Download the export from the link in the email and keep it in a secure location.</li>
+    </ol>
+    <p class="mt-8 border-t border-slate-800 pt-6 text-sm leading-relaxed text-slate-300">To find individual activity FIT files, open the export and look in <strong>DI_CONNECT</strong>, then <strong>DI-Connect-Fitness-Uploaded-Files</strong> or <strong>DI-Connect-Uploaded-Files</strong>.</p>
+    <p class="mt-4 text-sm leading-relaxed text-amber-200">Garmin import is coming soon. TriAnalytica cannot yet import this export.</p>
+    <p class="mt-4 text-xs leading-relaxed text-slate-400">See <a href="https://support.garmin.com/en-US/?faq=W1TvTPW8JZ6LfJSfK512Q8" target="_blank" rel="noopener noreferrer" class="text-indigo-300 underline underline-offset-4">Garmin's export instructions</a> for more information.</p>
+  </main>
+</body>
+</html>

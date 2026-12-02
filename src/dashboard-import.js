@@ -342,6 +342,7 @@
         let startupTimeout = null;
         let lastProgressAt = Date.now();
         let phase = 'Loading Garmin importer...';
+        let currentPercent = 10;
         const finish = (error, result) => {
           if (settled) return;
           settled = true;
@@ -385,9 +386,11 @@
               'reading-recordings': 'Reading Garmin recordings...', 'reading-routes': 'Preparing Garmin routes...' };
             if (!Object.prototype.hasOwnProperty.call(stages, message.phase) || !Number.isSafeInteger(message.processed) || message.processed < 0 ||
                 !Number.isSafeInteger(message.total) || message.total < 0) { finish(makeFailure('WORKER_PROTOCOL_ERROR')); return; }
+            const phasePercentages = { 'reading-summaries': 35, 'reading-recordings': 60, 'reading-routes': 85 };
             phase = stages[message.phase];
+            currentPercent = Math.max(currentPercent, phasePercentages[message.phase]);
             lastProgressAt = Date.now();
-            notify({ stage: phase, percent: null, stalled: false });
+            notify({ stage: phase, percent: currentPercent, stalled: false });
           } else if (message.type === 'error') {
             const codes = ['CANCELLED', 'INVALID_ARCHIVE', 'RESOURCE_LIMIT', 'NO_SUPPORTED_WORKOUTS',
               'DEPENDENCY_LOAD_FAILED', 'DEPENDENCY_INVALID', 'MISSING_CAPABILITY', 'WORKER_PROTOCOL_ERROR', 'INTERNAL_ERROR'];
@@ -417,7 +420,7 @@
           if (!isCurrentImportOperation(operation)) return;
           const elapsed = Math.floor((Date.now() - lastProgressAt) / 1000);
           notify({ stage: elapsed >= 60 ? 'Garmin import may be stalled. You can cancel or retry.' : `${phase} ${elapsed}s`,
-            percent: null, stalled: elapsed >= 60 });
+            percent: currentPercent, stalled: elapsed >= 60 });
         }, 2000);
         startupTimeout = setTimeout(() => { if (!ready) finish(makeFailure('WORKER_INIT_TIMEOUT')); }, 30000);
         try { worker.postMessage({ v: 1, type: 'init', generation: operation.generation }); }
@@ -610,28 +613,8 @@
     function renderHeartRateImportNote(dataset) {
       const note = document.getElementById('heartRateImportNote');
       if (!note) return;
-      const coverage = dataset.sourceType !== 'sample' && dataset.heartRateCoverage;
-      let text = '';
-      if (coverage) {
-        const count = (kind, category) => Number.isSafeInteger(coverage[kind]?.[category]) && coverage[kind][category] >= 0 ? coverage[kind][category] : 0;
-        const direct = count('minimum', 'summary') + count('maximum', 'summary');
-        const observed = count('minimum', 'records') + count('maximum', 'records');
-        if (!direct && !observed) text = coverage.average > 0
-          ? 'Average heart rate available; no usable minimum/maximum values.' : 'No usable minimum/maximum heart-rate values in this import.';
-        else text = `Heart-rate extrema: ${direct} direct, ${observed} from recorded measurements.`;
-        const missingMinimum = count('minimum', 'missing');
-        const missingMaximum = count('maximum', 'missing');
-        const invalid = count('minimum', 'invalid') + count('maximum', 'invalid');
-        const conflicts = count('minimum', 'conflict') + count('maximum', 'conflict');
-        const unqualified = count('minimum', 'unqualified') + count('maximum', 'unqualified');
-        if (missingMinimum || missingMaximum) text += ` Missing minimum: ${missingMinimum}; missing maximum: ${missingMaximum}.`;
-        if (invalid) text += ` Invalid: ${invalid}.`;
-        if (conflicts) text += ` Conflicting: ${conflicts}.`;
-        if (unqualified) text += ` Unqualified: ${unqualified}.`;
-      }
-      note.textContent = text;
-      if (text) note.classList.remove('hidden');
-      else note.classList.add('hidden');
+      note.textContent = '';
+      note.classList.add('hidden');
     }
 
     function applyImportedDataset(dataset, options = {}) {
@@ -669,7 +652,6 @@
         : dataset.sourceLabel === 'Apple Health ZIP import' ? 'Imported Apple Health history'
         : dataset.sourceLabel === 'TrainingPeaks ZIP import' ? 'Imported TrainingPeaks history' : 'Imported Strava history';
       updateStatusBadge('success', importLabel);
-      renderHeartRateImportNote(dataset);
       if (dataset.sourceType !== 'sample') setSampleImportFeedback('');
 
       document.getElementById('previewCardsContainer').classList.remove('hidden');
@@ -1272,7 +1254,7 @@
         showImportProgressModal();
         document.getElementById('importProgressError').classList.add('hidden');
         setImportModalVisualState('loader', true);
-        updateImportProgress(0, 'Reading Garmin export...');
+        updateImportProgress(10, 'Loading Garmin importer...');
         const dataset = await executeGarminZipImport(file, { operation, reportProgress: progress => {
           updateImportProgress(progress.percent, progress.stage);
           if (progress.stalled) {

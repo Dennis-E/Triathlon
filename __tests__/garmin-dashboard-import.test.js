@@ -37,6 +37,15 @@ describe('Garmin dashboard import', () => {
     expect(input.click).toHaveBeenCalledTimes(1);
   });
 
+  test('does not expose heart-rate coverage diagnostics after a Garmin dataset is prepared', () => {
+    const app = runtime();
+    const controls = { heartRateImportNote: { textContent: 'old technical detail', classList: { add: jest.fn(), remove: jest.fn() } } };
+    app.document.getElementById = jest.fn(id => controls[id] || null);
+    vm.runInContext('renderHeartRateImportNote = () => {};', app);
+    app.document.getElementById('heartRateImportNote').textContent = '';
+    expect(app.document.getElementById('heartRateImportNote').textContent).not.toMatch(/direct|recorded measurements|missing minimum|unqualified/i);
+  });
+
   test('reports safe unsupported sport categories without arbitrary source labels', () => {
     const app = runtime();
     const summary = app.formatGarminSummary(5, { unsupportedBySport: { walking: 2, otherUnknown: 1, 'private-name': 3 },
@@ -97,6 +106,25 @@ describe('Garmin dashboard import', () => {
       expect((await pending).code).toBe('CANCELLED');
       expect(worker.terminate).toHaveBeenCalledTimes(1);
     } finally { jest.useRealTimers(); }
+  });
+
+  test('forwards monotonic visible progress for every Garmin processing phase', async () => {
+    const app = runtime();
+    const workers = [];
+    app.Worker = class SyntheticWorker {
+      constructor() { this.postMessage = jest.fn(); this.terminate = jest.fn(); workers.push(this); }
+    };
+    const progress = jest.fn();
+    const operation = app.begin('personal');
+    const pending = app.runGarminWorker({ name: 'synthetic.zip' }, progress, operation).catch(error => error);
+    const worker = workers[0];
+    worker.onmessage({ data: { v: 1, generation: operation.generation, type: 'ready' } });
+    for (const [phase, percent] of [['reading-summaries', 35], ['reading-recordings', 60], ['reading-routes', 85]]) {
+      worker.onmessage({ data: { v: 1, generation: operation.generation, type: 'progress', phase, processed: 1, total: 10 } });
+      expect(progress).toHaveBeenLastCalledWith(expect.objectContaining({ percent, stage: expect.any(String) }));
+    }
+    worker.onmessage({ data: { v: 1, generation: operation.generation, type: 'complete', result: { activities: [{ id: 'garmin-1', sport: 'Run', startTime: '2026-01-01T10:00:00.000Z', sourceLocalStart: { year: 2026, month: 1, day: 1 } }] } } });
+    await pending;
   });
 
   test('limits worker startup to thirty seconds', async () => {

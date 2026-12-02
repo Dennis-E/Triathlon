@@ -1014,6 +1014,8 @@ describe('index.html inline script syntax', () => {
     expect(html).toContain('flex h-6 w-[72px] items-center justify-center overflow-hidden');
     expect(html).toContain('alt="Garmin" class="h-auto w-full max-w-none shrink-0 invert"');
     expect(html).toContain('id="garminImportStatus" role="status" aria-live="polite" class="sr-only"');
+    expect(html).not.toContain('id="heartRateImportNote"');
+    expect(html).not.toContain('Heart-rate extrema:');
   });
 
   it('places the factual import stage above the progress bar', () => {

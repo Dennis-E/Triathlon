@@ -317,7 +317,7 @@ describe('shared dashboard import operations', () => {
     expect(runtime.hideImportProgressModal).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps average-only and field-specific heart-rate import notes reachable without the extrema tab', () => {
+  it('does not render technical heart-rate coverage notes for any provider dataset', () => {
     const runtime = loadRuntimeDatasetApplicator();
     const heartRate = require('../src/heart-rate-utils');
     const dataset = { rawCsvData: [], activities: [{ id: 'notes', date: new Date(2026, 6, 19), sport: 'Run', avgHeartRate: 145,
@@ -325,15 +325,11 @@ describe('shared dashboard import operations', () => {
     dataset.heartRateCoverage = heartRate.summarizeHeartRateCoverage(dataset.activities);
     runtime.applyDataset(dataset);
     const note = runtime.context.document.getElementById('heartRateImportNote');
-    expect(note.textContent).toMatch(/Average heart rate available/i);
-    expect(note.textContent).toMatch(/no usable minimum\/maximum/i);
-    expect(note.classList.remove).toHaveBeenCalledWith('hidden');
-    runtime.applyDataset({ ...dataset, heartRateCoverage: { average: 1, minimum: { records: 1 }, maximum: { summary: 1 } } });
-    expect(note.textContent).toMatch(/recorded measurements/i);
-    expect(note.textContent).toMatch(/direct/i);
+    expect(note.textContent).toBe('');
+    runtime.applyDataset({ ...dataset, heartRateCoverage: { average: 1, minimum: { records: 1, missing: 26, invalid: 103, unqualified: 84 }, maximum: { summary: 1 } } });
+    expect(note.textContent).toBe('');
     runtime.applyDataset({ ...dataset, sourceType: 'sample' });
     expect(note.textContent).toBe('');
-    expect(note.classList.add).toHaveBeenCalledWith('hidden');
   });
 
   it('retains aggregate heart-rate coverage in existing CSV and Apple dataset diagnostics', () => {

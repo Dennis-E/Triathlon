@@ -27,6 +27,22 @@ function createActivity(overrides = {}) {
 }
 
 describe('visualization availability', () => {
+  it('checks individual tracks only until the first drawable heatmap route', () => {
+    const heatmap = require('../src/heatmap-utils');
+    const spy = jest.spyOn(heatmap, 'buildRouteSegments');
+    try {
+      const tracks = {
+        invalid: { sport: 'Run', points: [[37, -122]] },
+        valid: { sport: 'Run', points: [[37, -122], [37.001, -122]] },
+        later: { sport: 'Bike', points: [[38, -123], [38.001, -123]] }
+      };
+      expect(visualizationAvailability.getVisualizationAvailability([createActivity()], { gpsTracksByActivityId: tracks }).heatmap).toBe(true);
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(Object.keys(spy.mock.calls[0][0])).toEqual(['invalid']);
+      expect(Object.keys(spy.mock.calls[1][0])).toEqual(['valid']);
+    } finally { spy.mockRestore(); }
+  });
+
   it('uses resolved field evidence without changing average-supported views or requiring pairs', () => {
     const heartRate = require('../src/heart-rate-utils');
     const missing = heartRate.inspectCsvHeartRateExtrema([], []);

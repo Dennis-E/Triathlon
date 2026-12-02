@@ -83,6 +83,14 @@ function hasPieChartData(activities, pieCharts) {
   return pieCharts.computePieSlices(activities, { dimension: 'sport', measure: 'count' }).slices.length > 0;
 }
 
+function hasRenderableHeatmapData(tracks, heatmap) {
+  if (!tracks || typeof tracks !== 'object') return false;
+  for (const [activityId, track] of Object.entries(tracks)) {
+    if (Object.keys(heatmap.buildRouteSegments({ [activityId]: track })).length > 0) return true;
+  }
+  return false;
+}
+
 function getVisualizationAvailability(activities, auxiliaryData = {}) {
   const records = Array.isArray(activities) ? activities : [];
   const gpsTracksByActivityId = auxiliaryData.gpsTracksByActivityId || {};
@@ -99,7 +107,7 @@ function getVisualizationAvailability(activities, auxiliaryData = {}) {
       Number.isFinite(activity.distance) && activity.distance > 0) &&
       equipment.aggregateEquipmentTimeline(records.filter(activity => hasValidDate(activity && activity.date))).length > 0,
     personalBests: hasPersonalBestsData(records, auxiliaryData, scatter),
-    heatmap: Object.keys(heatmap.buildRouteSegments(gpsTracksByActivityId)).length > 0,
+    heatmap: hasRenderableHeatmapData(gpsTracksByActivityId, heatmap),
     distributions: hasDistributionData(records, distribution),
     workoutTime: workoutTime.buildWorkoutTimeDataset(records).activityCount > 0,
     trainingCalendar: calendar.years.some(year => year.activityCount > 0),

@@ -77,19 +77,21 @@ function addMetric(day, activity, category) {
   }
   const sportTotals = day.bySport[category];
   sportTotals.activityCount += 1;
+  const durationAvailable = activity.durationAvailable !== false && isValidMetric(activity.duration);
+  const distanceAvailable = activity.distanceAvailable !== false && isValidMetric(activity.distance);
   day.tooltipActivities.push({
     id: String(activity.id || `${day.dateKey}-${day.tooltipActivities.length}`),
     name: String(activity.name || activity.title || 'Activity'),
     sport: category,
-    durationSeconds: isValidMetric(activity.duration) ? activity.duration : null,
-    distanceKm: isValidMetric(activity.distance) ? activity.distance : null
+    durationSeconds: durationAvailable ? activity.duration : null,
+    distanceKm: distanceAvailable ? activity.distance : null
   });
 
-  if (isValidMetric(activity.duration)) {
+  if (durationAvailable) {
     day.durationSeconds = (day.durationSeconds || 0) + activity.duration;
     sportTotals.durationSeconds = (sportTotals.durationSeconds || 0) + activity.duration;
   }
-  if (isValidMetric(activity.distance)) {
+  if (distanceAvailable) {
     day.distanceKm = (day.distanceKm || 0) + activity.distance;
     sportTotals.distanceKm = (sportTotals.distanceKm || 0) + activity.distance;
   }

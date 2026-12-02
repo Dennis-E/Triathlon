@@ -106,6 +106,22 @@ describe('training-calendar-utils', () => {
     expect(model.days.find(day => day.dateKey === '2026-01-03')).toMatchObject({ metricValue: 1, metricKind: 'count' });
   });
 
+  it('distinguishes unavailable values, recorded zero and legacy values', () => {
+    const model = buildCalendarModel([
+      { ...activity({ date: '2026-01-01', duration: 0, distance: 0 }), durationAvailable: false, distanceAvailable: false },
+      { ...activity({ date: '2026-01-02', duration: 0, distance: 0 }), durationAvailable: true, distanceAvailable: true },
+      activity({ date: '2026-01-03', duration: 0, distance: 0 })
+    ], { year: 2026 });
+    const unavailable = model.days.find(day => day.dateKey === '2026-01-01');
+    const recordedZero = model.days.find(day => day.dateKey === '2026-01-02');
+    const legacy = model.days.find(day => day.dateKey === '2026-01-03');
+    expect(unavailable).toMatchObject({ durationSeconds: null, distanceKm: null, metricKind: 'count' });
+    expect(unavailable.tooltipActivities[0]).toMatchObject({ durationSeconds: null, distanceKm: null });
+    expect(recordedZero).toMatchObject({ durationSeconds: 0, distanceKm: 0, metricKind: 'duration' });
+    expect(recordedZero.tooltipActivities[0]).toMatchObject({ durationSeconds: 0, distanceKm: 0 });
+    expect(legacy).toMatchObject({ durationSeconds: 0, distanceKm: 0, metricKind: 'duration' });
+  });
+
   it('assigns five positive intensity levels and zero to empty days', () => {
     const values = [1, 5, 9, 13, 17];
     const model = buildCalendarModel(values.map((duration, index) => activity({

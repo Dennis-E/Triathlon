@@ -229,4 +229,4 @@
     inspectCsvHeartRateExtrema, deriveTimedHeartRateExtrema, resolveHeartRateExtrema, summarizeHeartRateCoverage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (root) root.heartRateUtils = api;
-})(typeof window !== 'undefined' ? window : null);
+})(typeof window !== 'undefined' ? window : typeof self !== 'undefined' ? self : null);

@@ -61,7 +61,7 @@
   <script src="./src/training-calendar-utils.js"></script>
   <script src="./src/wordcloud-utils.js"></script>
   <script src="./src/heart-rate-utils.js"></script>
-  <script src="./src/visualization-availability.js"></script>
+  <script src="./src/visualization-availability.js?v=garmin-import-1"></script>
   <script src="./src/analysis-counter.js"></script>
   <style>
     .viz-export-button {
@@ -298,6 +298,14 @@
 
       <!-- Cancel Button (only show on error) -->
       <div id="importProgressError" class="hidden mt-6 flex gap-3">
+        <button id="garminCancelBtn" type="button" onclick="cancelGarminImport()" title="Cancel Garmin import"
+          class="hidden inline-flex flex-1 items-center justify-center gap-2 bg-slate-700 hover:bg-slate-600 text-white font-medium text-sm px-4 py-2 rounded-lg transition">
+          <i data-lucide="x" class="inline-block h-4 w-4" aria-hidden="true"></i> Cancel
+        </button>
+        <button id="garminRetryBtn" type="button" onclick="retryGarminImport()" title="Retry Garmin import"
+          class="hidden inline-flex flex-1 items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-600 text-white font-medium text-sm px-4 py-2 rounded-lg transition">
+          <i data-lucide="rotate-cw" class="inline-block h-4 w-4" aria-hidden="true"></i> Retry
+        </button>
         <button id="appleHealthRetryBtn" type="button" onclick="retryAppleHealthImport()" title="Retry Apple Health import"
           class="hidden inline-flex flex-1 items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-600 text-white font-medium text-sm px-4 py-2 rounded-lg transition">
           <i data-lucide="rotate-cw" class="inline-block h-4 w-4" aria-hidden="true"></i>
@@ -324,7 +332,7 @@
           </div>
           <div>
             <h2 id="previewGateModalTitle" class="text-lg font-semibold text-white">Import Training Data First</h2>
-            <p class="mt-2 text-sm leading-relaxed text-slate-400">These dashboards become interactive after you import a Strava, TrainingPeaks or Apple Health export. Choose a data source on the landing page to unlock the visualizations.</p>
+            <p class="mt-2 text-sm leading-relaxed text-slate-400">These dashboards become interactive after you import a Strava, TrainingPeaks, Apple Health or Garmin export. Choose a data source on the landing page to unlock the visualizations.</p>
           </div>
         </div>
         <button
@@ -446,7 +454,7 @@
       <div class="mb-4 flex items-center justify-center gap-3">
         <img src="assets/logo.png" alt="TriAnalytica logo" class="h-16 w-auto shrink-0">
       </div>
-      <p class="text-slate-400 text-sm leading-relaxed">Import Strava, TrainingPeaks or Apple Health workout exports and explore your training locally. Workout files are processed in this browser and are not uploaded or stored by TriAnalytica. The app still makes network requests for libraries, public sample data and its analysis counter.</p>
+      <p class="text-slate-400 text-sm leading-relaxed">Import Strava, TrainingPeaks, Apple Health or Garmin workout exports and explore your training locally. Workout files are processed in this browser and are not uploaded or stored by TriAnalytica. The app still makes network requests for libraries, public sample data and its analysis counter.</p>
     </div>
 
     <!-- Import Actions -->
@@ -505,13 +513,13 @@
             class="text-xs text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/70 underline-offset-4 transition">How to export from Apple Health</a>
         </div>
         <div class="flex w-48 max-w-full flex-col items-center gap-3">
-          <button id="garminIngestBtn" type="button" disabled aria-describedby="garminImportStatus"
-            class="inline-flex h-12 w-full cursor-not-allowed items-center justify-center gap-2.5 rounded-lg bg-slate-700 px-4 text-sm font-semibold text-slate-300">
-            <span class="flex h-10 w-32 items-center justify-center overflow-hidden">
+          <button id="garminIngestBtn" type="button" onclick="handleGarminIngest()" aria-describedby="garminImportStatus"
+            class="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-lg bg-slate-700 px-4 text-sm font-semibold text-white transition hover:bg-slate-600">
+            <span class="flex h-6 w-[72px] items-center justify-center overflow-hidden">
               <img src="https://cdn.jsdelivr.net/npm/simple-icons@13.13.0/icons/garmin.svg" alt="Garmin" class="h-auto w-full max-w-none shrink-0 invert">
             </span>
           </button>
-          <span id="garminImportStatus" class="text-xs text-slate-400">Coming soon</span>
+          <span id="garminImportStatus" role="status" aria-live="polite" class="sr-only"></span>
           <a href="./docs/garmin-export-how-to.html" target="_blank" rel="noopener noreferrer"
             class="text-xs text-indigo-300 hover:text-indigo-200 underline decoration-indigo-500/70 underline-offset-4 transition">How to export from Garmin</a>
         </div>
@@ -528,7 +536,7 @@
 
     <!-- Empty State Message -->
     <div id="emptyStateMessage" class="text-center text-slate-400 text-sm mt-2 mb-8 max-w-xl">
-      <p class="text-xs text-slate-500 mt-2">These example screenshots show what becomes available after importing a supported Strava, TrainingPeaks or Apple Health export.</p>
+      <p class="text-xs text-slate-500 mt-2">These example screenshots show what becomes available after importing a supported Strava, TrainingPeaks, Apple Health or Garmin export.</p>
     </div>
 
     <!-- Tab Preview Cards -->
@@ -2025,7 +2033,7 @@
 
           <section>
             <h3 class="mb-3 text-base font-semibold text-white">2. Verarbeitung importierter Aktivitätsdaten</h3>
-            <p>Nutzer können Strava-, TrainingPeaks- und Apple-Health-ZIP-Exporte sowie unterstützte GPX-/CSV-Dateien auswählen. TrainingPeaks-Exporte enthalten FIT.GZ-Workouts und können GPX.GZ-Routen enthalten. Apple-Health-Exporte werden nur für unterstützte Lauf-, Rad- und Schwimmworkouts ausgewertet; klinische und alltägliche Gesundheitsdaten werden nicht als Workouts importiert. Dateien und daraus normalisierte Aktivitäten werden während der aktiven Browser-Sitzung im Arbeitsspeicher verarbeitet; TriAnalytica lädt sie nicht auf einen Anwendungsserver hoch und speichert Workout-Daten weder in Cookies, localStorage oder IndexedDB noch in einer Workout-Datenbank.</p>
+            <p>Nutzer können Strava-, TrainingPeaks-, Apple-Health- und Garmin-ZIP-Exporte sowie unterstützte GPX-/CSV-Dateien auswählen. TrainingPeaks-Exporte enthalten FIT.GZ-Workouts und können GPX.GZ-Routen enthalten. Apple-Health- und Garmin-Exporte werden nur für unterstützte Lauf-, Rad- und Schwimmworkouts ausgewertet; klinische und alltägliche Gesundheitsdaten werden nicht als Workouts importiert. Dateien und daraus normalisierte Aktivitäten werden während der aktiven Browser-Sitzung im Arbeitsspeicher verarbeitet; TriAnalytica lädt sie nicht auf einen Anwendungsserver hoch und speichert Workout-Daten weder in Cookies, localStorage oder IndexedDB noch in einer Workout-Datenbank.</p>
             <p>Nach einem erfolgreichen Import kann der separate Analyse-Zähler eine Anfrage an die Zähler-API senden. Diese Anfrage enthält nur die vorhandenen Zähler-Header (Ereignis-ID und Anwendungsschlüssel), keinen Request-Body und keine Workout-Felder, Dateinamen oder Routen. Firestore speichert für diese Funktion nur den aggregierten Analyse-Zähler und Ereignis-Metadaten (Ereignis-ID und Erstellungszeitpunkt), keine Trainingsdaten. Für die Bereitstellung externer Bibliotheken und den Zähler werden weiterhin Netzwerkverbindungen verwendet.</p>
           </section>
 
@@ -2092,7 +2100,7 @@
 
           <section>
             <h3 class="mb-3 text-base font-semibold text-white">10. Speicherdauer</h3>
-            <p>Importierte GPX-/CSV-Dateien sowie Strava-, TrainingPeaks- und Apple-Health-Workout-Daten werden nur im Arbeitsspeicher der aktiven Browser-Sitzung verarbeitet. Nicht als Workout unterstützte Gesundheits- und klinische Daten werden nicht in das Dashboard übernommen. TriAnalytica speichert Dateien und normalisierte Aktivitäten nicht dauerhaft auf dem Anwendungsserver und schreibt sie nicht in lokale Browser-Speicher.</p>
+            <p>Importierte GPX-/CSV-Dateien sowie Strava-, TrainingPeaks-, Apple-Health- und Garmin-Workout-Daten werden nur im Arbeitsspeicher der aktiven Browser-Sitzung verarbeitet. Nicht als Workout unterstützte Gesundheits- und klinische Daten werden nicht in das Dashboard übernommen. TriAnalytica speichert Dateien und normalisierte Aktivitäten nicht dauerhaft auf dem Anwendungsserver und schreibt sie nicht in lokale Browser-Speicher.</p>
             <p>Technische Protokolldaten und Server-Logs können je nach Hosting-/Service-Provider unterschiedlich lang aufbewahrt werden. Es gibt keine von TriAnalytica fest vorgegebene eigene Aufbewahrungsdauer für importierte Aktivitätsdaten auf der Applikationsseite.</p>
           </section>
 
@@ -2123,7 +2131,7 @@
 
           <section>
             <h3 class="mb-3 text-base font-semibold text-white">2. Processing of imported activity data</h3>
-            <p>Users may select Strava, TrainingPeaks and Apple Health ZIP exports, as well as supported GPX/CSV files. TrainingPeaks exports contain FIT.GZ workouts and may include GPX.GZ routes. Apple Health imports only supported running, cycling and swimming workouts; clinical and everyday health records are not imported as workouts. Files and normalized activity data are processed in browser memory during the active page session; TriAnalytica does not upload them to its application server or write workout data to cookies, localStorage, IndexedDB, or a workout database.</p>
+            <p>Users may select Strava, TrainingPeaks, Apple Health and Garmin ZIP exports, as well as supported GPX/CSV files. TrainingPeaks exports contain FIT.GZ workouts and may include GPX.GZ routes. Apple Health and Garmin import only supported running, cycling and swimming workouts; clinical and everyday health records are not imported as workouts. Files and normalized activity data are processed in browser memory during the active page session; TriAnalytica does not upload them to its application server or write workout data to cookies, localStorage, IndexedDB, or a workout database.</p>
             <p>After a successful import, the separate analysis counter may send a request to its API. That request contains only the existing counter headers (event ID and application key), has no request body, and contains no workout fields, filenames, or routes. Firestore stores only the aggregate analysis count and counter-event metadata (event ID and creation time), not training data. The app still makes network requests for external libraries and the counter.</p>
           </section>
 
@@ -2190,7 +2198,7 @@
 
           <section>
             <h3 class="mb-3 text-base font-semibold text-white">10. Data retention</h3>
-            <p>Imported GPX/CSV files and Strava, TrainingPeaks, and Apple Health workout data are processed only in memory during the active browser session. Health and clinical records that are not supported workouts are not added to the dashboard. TriAnalytica does not persist files or normalized activities on its application server or write them to browser storage.</p>
+            <p>Imported GPX/CSV files and Strava, TrainingPeaks, Apple Health, and Garmin workout data are processed only in memory during the active browser session. Health and clinical records that are not supported workouts are not added to the dashboard. TriAnalytica does not persist files or normalized activities on its application server or write them to browser storage.</p>
             <p>Technical log data and server logs may be retained by the hosting or infrastructure provider according to that provider's own retention policies. No specific retention period for imported activity files is imposed by TriAnalytica on its own application backend.</p>
           </section>
 

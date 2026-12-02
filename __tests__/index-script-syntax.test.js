@@ -988,18 +988,19 @@ describe('index.html inline script syntax', () => {
     expect(trainingPeaksGuide).not.toContain('No internet transmission');
   });
 
-  it('offers Garmin export instructions while clearly disabling the upcoming import', () => {
+  it('offers Garmin ZIP import and export instructions', () => {
     const garminGuide = fs.readFileSync(path.join(__dirname, '../docs/garmin-export-how-to.html'), 'utf8');
 
-    expect(html).toMatch(/id="garminIngestBtn"[^>]*\bdisabled\b[^>]*aria-describedby="garminImportStatus"/);
+    expect(html).toMatch(/id="garminIngestBtn"[^>]*onclick="handleGarminIngest\(\)"/);
+    expect(html).not.toMatch(/id="garminIngestBtn"[^>]*\bdisabled\b/);
     expect(html).toContain('id="garminImportStatus"');
-    expect(html).toContain('Coming soon');
+    expect(html).not.toContain('Coming soon');
     expect(html).toContain('./docs/garmin-export-how-to.html');
     expect(garminGuide).toContain('https://www.garmin.com/de-DE/account/datamanagement/');
     expect(garminGuide).toContain('Request Data Export');
     expect(garminGuide).toContain('up to 30 days');
     expect(garminGuide).toContain('DI-Connect-Fitness-Uploaded-Files');
-    expect(garminGuide).toContain('cannot yet import this export');
+    expect(garminGuide).not.toContain('cannot yet import this export');
   });
 
   it('groups equally sized source buttons under one import heading and uses the Garmin logo', () => {
@@ -1010,8 +1011,9 @@ describe('index.html inline script syntax', () => {
       expect(button[0]).toContain('h-12 w-full');
     });
     expect(html).toContain('simple-icons@13.13.0/icons/garmin.svg" alt="Garmin"');
-    expect(html).toContain('flex h-10 w-32 items-center justify-center overflow-hidden');
+    expect(html).toContain('flex h-6 w-[72px] items-center justify-center overflow-hidden');
     expect(html).toContain('alt="Garmin" class="h-auto w-full max-w-none shrink-0 invert"');
+    expect(html).toContain('id="garminImportStatus" role="status" aria-live="polite" class="sr-only"');
   });
 
   it('places the factual import stage above the progress bar', () => {

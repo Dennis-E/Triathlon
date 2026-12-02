@@ -38,6 +38,28 @@ describe('analysis counter client', () => {
     expect(fetchImpl.mock.calls[0][1]).not.toHaveProperty('body');
   });
 
+  it('records a Garmin import without sending workout values, paths or filenames', async () => {
+    const fs = require('fs');
+    const path = require('path');
+    const vm = require('vm');
+    const fetchImpl = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ count: 1 }) });
+    const counter = createAnalysisCounter({ apiBaseUrl: 'https://api.example.com', clientKey: 'public-client-key',
+      eventIdFactory: () => 'synthetic-event', fetchImpl });
+    const context = { window: { importExperienceCatalog: require('../src/import-experience-catalog'), heartRateUtils: require('../src/heart-rate-utils') },
+      document: { getElementById: () => null }, recordCompletedAnalysis: () => counter.recordAnalysis() };
+    vm.createContext(context);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../src/dashboard-import.js'), 'utf8') + '\nthis.runGarmin = executeGarminZipImport;', context);
+    const marker = 'SYNTHETIC_GARMIN_PRIVATE_MARKER';
+    await context.runGarmin({ name: marker + '.zip' }, {
+      importFile: async () => ({ activities: [{ id: marker, name: marker, sport: 'Run', distance: 5, duration: 1800 }],
+        gpsTracksByActivityId: { [marker]: { points: [[1, 2], [3, 4]] } }, diagnostics: {} }),
+      applyDataset: jest.fn(), recordAnalysis: () => counter.recordAnalysis()
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls[0][1]).not.toHaveProperty('body');
+    expect(JSON.stringify(fetchImpl.mock.calls)).not.toContain(marker);
+  });
+
   it('rejects API failures without manufacturing a count', async () => {
     const fetchImpl = jest.fn().mockResolvedValue({ ok: false, status: 429 });
     const counter = createAnalysisCounter({

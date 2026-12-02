@@ -1,4 +1,4 @@
-const { aggregateCountryCount } = require('../src/country-count-utils');
+const { aggregateCountryCount, aggregateCountryCountAsync } = require('../src/country-count-utils');
 
 function createCountryFeature(countryId, minLongitude, minLatitude, maxLongitude, maxLatitude) {
   const countryNames = { AAA: 'Germany', BBB: 'France', MID: 'Exampleland' };
@@ -69,6 +69,33 @@ const geometryOperations = {
 };
 
 describe('aggregateCountryCount', () => {
+  it('yields during asynchronous aggregation while retaining the same result', async () => {
+    const activities = [{ id: 'one' }, { id: 'two' }, { id: 'missing' }];
+    const options = { activities,
+      gpsTracksByActivityId: { one: { points: [[1, 1], [1.5, 1.5]] }, two: { points: [[1, 5]] } },
+      countryFeatures: [createCountryFeature('AAA', 0, 0, 2, 2), createCountryFeature('BBB', 4, 0, 6, 2)],
+      geometryOperations };
+    let time = 0;
+    const yieldWork = jest.fn(async () => {});
+    const actual = await aggregateCountryCountAsync(options, { now: () => { time += 20; return time; }, yieldWork });
+    expect(actual).toEqual(aggregateCountryCount(options));
+    expect(yieldWork).toHaveBeenCalled();
+  });
+
+  it('stops a superseded asynchronous aggregation after yielding', async () => {
+    const activities = [{ id: 'one' }, { id: 'two' }];
+    const booleanIntersects = jest.fn(() => false);
+    let active = true;
+    let time = 0;
+    const result = await aggregateCountryCountAsync({ activities,
+      gpsTracksByActivityId: { one: { points: [[1, 1], [1.5, 1.5]] }, two: { points: [[1, 1], [1.5, 1.5]] } },
+      countryFeatures: [createCountryFeature('AAA', 0, 0, 2, 2)],
+      geometryOperations: { booleanIntersects, booleanPointInPolygon: pointIsInBounds }
+    }, { now: () => { time += 20; return time; }, yieldWork: async () => { active = false; }, shouldContinue: () => active });
+    expect(result.status).toBe('unavailable');
+    expect(booleanIntersects).toHaveBeenCalledTimes(1);
+  });
+
   it('does not re-test an already visited country for every repeated workout', () => {
     const activities = Array.from({ length: 100 }, (_, index) => ({ id: `sample-${index}`, sport: 'Run' }));
     const booleanIntersects = jest.fn(() => true);

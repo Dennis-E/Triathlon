@@ -2,7 +2,15 @@
 
 ## Overview
 
-TriAnalytica supports Strava, TrainingPeaks and Apple Health exports through separate import options on the landing page. Each import path normalizes its supported activities into the same dashboard model while retaining provider-specific format and failure behavior.
+TriAnalytica supports Strava, TrainingPeaks, Apple Health and Garmin exports through separate import options on the landing page. Each import path normalizes its supported activities into the same dashboard model while retaining provider-specific format and failure behavior.
+
+## Garmin
+
+Select one original Garmin account-export ZIP on the landing page without extracting it. Supported running, cycling and swimming summaries are normalized into the existing dashboard model. Unsupported or conflicting sport categories, invalid activities, duplicate summaries and unreadable or ambiguous recordings are reported without exposing personal values. Missing optional data remains unavailable; device identifiers are not equipment.
+
+FIT sessions are matched to summaries only by a verified reference or a mutually unique combination of supported sport, start time, timer duration and distance. This combination is a heuristic and can still produce a false match. Ambiguous or contradictory recordings are not assigned. Matched valid routes and cycling power samples support the existing heatmap and power bests; an average power value alone does not create a power time series. Archive and resource failures preserve the previous dashboard; individual invalid optional recordings do not discard valid summaries. See [Garmin export instructions](garmin-export-how-to.html).
+
+The selected archive and derived workout data remain in the active browser session. Third-party library requests and the existing metadata-only analysis counter still use the network; neither sends the selected workout data. Browser, scale and usability acceptance results are tracked in the [validation guide](../specs/082-garmin-export-import/quickstart.md).
 
 ## Public Sample History
 

@@ -108,7 +108,7 @@ function normalizeCountryFeatures(countryFeatures) {
   }));
 }
 
-function aggregateCountryCount(options = {}) {
+function prepareCountryCount(options = {}) {
   const activities = Array.isArray(options.activities) ? options.activities : [];
   const totalActivityCount = activities.length;
   const gpsTracksByActivityId = options.gpsTracksByActivityId || {};
@@ -125,45 +125,42 @@ function aggregateCountryCount(options = {}) {
   const trackedActivityCount = routes.length;
   const countryFeatures = normalizeCountryFeatures(options.countryFeatures);
   const geometryOperations = options.geometryOperations || {};
-  if (
+  const ready = !(
     trackedActivityCount === 0
     || countryFeatures.length === 0
     || typeof geometryOperations.booleanIntersects !== 'function'
     || typeof geometryOperations.booleanPointInPolygon !== 'function'
-  ) {
-    return unavailableSummary(totalActivityCount, trackedActivityCount);
-  }
+  );
+  return { totalActivityCount, trackedActivityCount, routes, countryFeatures, geometryOperations, ready,
+    countryIds: new Set(), countryNamesById: new Map() };
+}
 
-  const countryIds = new Set();
-  const countryNamesById = new Map();
+function accumulateCountryRoute(state, route) {
+  const { countryFeatures, geometryOperations, countryIds, countryNamesById } = state;
+  route.paths.forEach(points => {
+    const lineCoordinates = points.map(([latitude, longitude]) => [longitude, latitude]);
+    const lineFeature = lineCoordinates.length > 1
+      ? { type: 'LineString', coordinates: lineCoordinates }
+      : null;
+    const bounds = getBounds(lineCoordinates);
 
-  try {
-    routes.forEach(route => {
-      route.paths.forEach(points => {
-        const lineCoordinates = points.map(([latitude, longitude]) => [longitude, latitude]);
-        const lineFeature = lineCoordinates.length > 1
-          ? { type: 'LineString', coordinates: lineCoordinates }
-          : null;
-        const bounds = getBounds(lineCoordinates);
+    countryFeatures.forEach(country => {
+      if (countryIds.has(country.countryId)) return;
+      if (!boundsIntersect(bounds, country.bounds)) return;
 
-        countryFeatures.forEach(country => {
-          if (countryIds.has(country.countryId)) return;
-          if (!boundsIntersect(bounds, country.bounds)) return;
-
-          const intersects = lineFeature
-            ? geometryOperations.booleanIntersects(lineFeature, country.feature)
-            : geometryOperations.booleanPointInPolygon(lineCoordinates[0], country.feature);
-          if (intersects) {
-            countryIds.add(country.countryId);
-            countryNamesById.set(country.countryId, country.countryName);
-          }
-        });
-      });
+      const intersects = lineFeature
+        ? geometryOperations.booleanIntersects(lineFeature, country.feature)
+        : geometryOperations.booleanPointInPolygon(lineCoordinates[0], country.feature);
+      if (intersects) {
+        countryIds.add(country.countryId);
+        countryNamesById.set(country.countryId, country.countryName);
+      }
     });
-  } catch (error) {
-    return unavailableSummary(totalActivityCount, trackedActivityCount);
-  }
+  });
+}
 
+function finishCountryCount(state) {
+  const { totalActivityCount, trackedActivityCount, countryIds, countryNamesById } = state;
   return {
     status: trackedActivityCount === totalActivityCount ? 'complete' : 'partial',
     countryCount: countryIds.size,
@@ -175,7 +172,36 @@ function aggregateCountryCount(options = {}) {
   };
 }
 
-const countryCountUtils = { aggregateCountryCount };
+function aggregateCountryCount(options = {}) {
+  const state = prepareCountryCount(options);
+  if (!state.ready) return unavailableSummary(state.totalActivityCount, state.trackedActivityCount);
+  try {
+    state.routes.forEach(route => accumulateCountryRoute(state, route));
+  } catch (error) {
+    return unavailableSummary(state.totalActivityCount, state.trackedActivityCount);
+  }
+  return finishCountryCount(state);
+}
+
+async function aggregateCountryCountAsync(options = {}, dependencies = {}) {
+  const state = prepareCountryCount(options);
+  if (!state.ready) return unavailableSummary(state.totalActivityCount, state.trackedActivityCount);
+  const now = dependencies.now || (() => Date.now());
+  const yieldWork = dependencies.yieldWork || (() => new Promise(resolve => setTimeout(resolve, 0)));
+  let lastYield = now();
+  try {
+    for (const route of state.routes) {
+      if (dependencies.shouldContinue && !dependencies.shouldContinue()) return unavailableSummary(state.totalActivityCount, state.trackedActivityCount);
+      accumulateCountryRoute(state, route);
+      if (now() - lastYield >= 8) { await yieldWork(); lastYield = now(); }
+    }
+  } catch (error) {
+    return unavailableSummary(state.totalActivityCount, state.trackedActivityCount);
+  }
+  return finishCountryCount(state);
+}
+
+const countryCountUtils = { aggregateCountryCount, aggregateCountryCountAsync };
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = countryCountUtils;

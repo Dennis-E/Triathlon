@@ -994,6 +994,31 @@ describe('runtime import success status copy', () => {
 });
 
 describe('runtime imported dataset availability refresh', () => {
+  it.each(['Strava ZIP import', 'TrainingPeaks ZIP import', 'Apple Health ZIP import'])(
+    'clears routes, power and media when switching from %s to sparse Garmin and back', sourceLabel => {
+      const runtime = loadRuntimeDatasetApplicator();
+      const release = jest.fn();
+      const rich = { rawCsvData: [], activities: [{ id: 'existing', sport: 'Run' }], sourceLabel,
+        gpsTracksByActivityId: { existing: { sport: 'Run', points: [[1, 1], [1.01, 1.01]] } },
+        fitBestEffortsByActivityId: { existing: { powerEfforts: [{ targetSeconds: 5, avgPower: 200 }] } },
+        mediaLibrary: { release } };
+      const garmin = { rawCsvData: [], activities: [{ id: 'garmin-1', sport: 'Run' }], sourceLabel: 'Garmin ZIP import',
+        gpsTracksByActivityId: {}, fitBestEffortsByActivityId: {} };
+      runtime.applyDataset(rich);
+      runtime.applyDataset(garmin);
+      expect(runtime.context.__getDataset()).toBe(garmin);
+      expect(runtime.context.gpsTracksByActivityId).toEqual({});
+      expect(runtime.context.fitBestEffortsByActivityId).toEqual({});
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(runtime.context.updateStatusBadge).toHaveBeenLastCalledWith('success', 'Imported Garmin history');
+      const replacement = { ...rich, mediaLibrary: undefined };
+      runtime.applyDataset(replacement);
+      expect(runtime.context.__getDataset()).toBe(replacement);
+      expect(runtime.context.gpsTracksByActivityId).toEqual(replacement.gpsTracksByActivityId);
+      expect(runtime.context.fitBestEffortsByActivityId).toEqual(replacement.fitBestEffortsByActivityId);
+    }
+  );
+
   it('leaves active references and media intact when index preparation fails', () => {
     const runtime = loadRuntimeDatasetApplicator();
     const release = jest.fn();

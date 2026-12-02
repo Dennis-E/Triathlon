@@ -84,12 +84,13 @@
 
       countryCountReady = Promise.resolve()
         .then(() => resourcesLoader())
-        .then(resources => window.countryCountUtils.aggregateCountryCount({
-          activities,
-          gpsTracksByActivityId: tracksByActivityId,
-          countryFeatures: resources.countryFeatures,
-          geometryOperations: resources.geometryOperations
-        }))
+        .then(resources => {
+          const options = { activities, gpsTracksByActivityId: tracksByActivityId,
+            countryFeatures: resources.countryFeatures, geometryOperations: resources.geometryOperations };
+          return typeof window.countryCountUtils.aggregateCountryCountAsync === 'function'
+            ? window.countryCountUtils.aggregateCountryCountAsync(options, { shouldContinue: () => requestToken === countryCountRequestToken })
+            : window.countryCountUtils.aggregateCountryCount(options);
+        })
         .catch(() => window.countryCountUtils.aggregateCountryCount({
           activities,
           gpsTracksByActivityId: tracksByActivityId,
@@ -181,7 +182,9 @@
 
     let dashboardImportGeneration = 0;
     let appleWorkerImport = null;
+    let garminWorkerImport = null;
     let appleHealthRetryFile = null;
+    let garminRetryFile = null;
     let sampleImportOperation = null;
     let sampleImportPromise = null;
 
@@ -243,7 +246,9 @@
 
     function beginImportOperation(sourceType) {
       clearAppleHealthRetry();
+      clearGarminRetry();
       if (appleWorkerImport) appleWorkerImport.cancel();
+      if (garminWorkerImport) garminWorkerImport.cancel();
       return { generation: ++dashboardImportGeneration, sourceType, committed: false,
         counted: false, failed: false, releasedMedia: new WeakSet() };
     }
@@ -310,6 +315,140 @@
       dataset.sourceLabel = 'Apple Health ZIP import';
       dataset.diagnostics = { ...(importResult.diagnostics || {}), heartRateCoverage: dataset.heartRateCoverage };
       return dataset;
+    }
+
+    function clearGarminRetry() {
+      garminRetryFile = null;
+      if (typeof document !== 'undefined') {
+        document.getElementById('garminRetryBtn')?.classList.add('hidden');
+        document.getElementById('garminCancelBtn')?.classList.add('hidden');
+      }
+    }
+
+    function createGarminImportedDataset(importResult, fileName) {
+      const dataset = createTrainingPeaksImportedDataset(importResult, [fileName]);
+      dataset.sourceLabel = 'Garmin ZIP import';
+      dataset.diagnostics = importResult.diagnostics || {};
+      return dataset;
+    }
+
+    function importGarminInWorker(file, reportProgress, operation) {
+      const makeFailure = code => Object.assign(new Error(code), { code });
+      return new Promise((resolve, reject) => {
+        let worker = null;
+        let settled = false;
+        let ready = false;
+        let heartbeat = null;
+        let startupTimeout = null;
+        let lastProgressAt = Date.now();
+        let phase = 'Loading Garmin importer...';
+        const finish = (error, result) => {
+          if (settled) return;
+          settled = true;
+          if (heartbeat !== null) clearInterval(heartbeat);
+          if (startupTimeout !== null) clearTimeout(startupTimeout);
+          if (worker) {
+            worker.onmessage = null;
+            worker.onerror = null;
+            worker.onmessageerror = null;
+            worker.terminate();
+          }
+          if (garminWorkerImport && garminWorkerImport.worker === worker) garminWorkerImport = null;
+          if (error) reject(error); else resolve(result);
+        };
+        const notify = progress => {
+          try { if (typeof reportProgress === 'function') reportProgress(progress); }
+          catch (error) { finish(makeFailure('INTERNAL_ERROR')); }
+        };
+        try { worker = new Worker('./src/garmin-worker.js?v=garmin-import-1'); }
+        catch (error) { finish(makeFailure('WORKER_START_FAILED')); return; }
+        garminWorkerImport = { worker, cancel: () => finish(makeFailure('CANCELLED')) };
+        worker.onerror = () => finish(makeFailure('WORKER_RUNTIME_FAILED'));
+        worker.onmessageerror = () => finish(makeFailure('WORKER_PROTOCOL_ERROR'));
+        worker.onmessage = event => {
+          if (settled) return;
+          if (!isCurrentImportOperation(operation)) { finish(makeFailure('CANCELLED')); return; }
+          const message = event.data;
+          if (!message || message.v !== 1 || message.generation !== operation.generation) {
+            if (message && Number.isSafeInteger(message.generation) && message.generation !== operation.generation) return;
+            finish(makeFailure('WORKER_PROTOCOL_ERROR')); return;
+          }
+          if (message.type === 'ready') {
+            if (ready) { finish(makeFailure('WORKER_PROTOCOL_ERROR')); return; }
+            ready = true;
+            clearTimeout(startupTimeout);
+            startupTimeout = null;
+            try { worker.postMessage({ v: 1, type: 'start', generation: operation.generation, file }); }
+            catch (error) { finish(makeFailure('WORKER_PROTOCOL_ERROR')); }
+          } else if (message.type === 'progress' && ready) {
+            const stages = { 'reading-summaries': 'Reading Garmin workouts...',
+              'reading-recordings': 'Reading Garmin recordings...', 'reading-routes': 'Preparing Garmin routes...' };
+            if (!Object.prototype.hasOwnProperty.call(stages, message.phase) || !Number.isSafeInteger(message.processed) || message.processed < 0 ||
+                !Number.isSafeInteger(message.total) || message.total < 0) { finish(makeFailure('WORKER_PROTOCOL_ERROR')); return; }
+            phase = stages[message.phase];
+            lastProgressAt = Date.now();
+            notify({ stage: phase, percent: null, stalled: false });
+          } else if (message.type === 'error') {
+            const codes = ['CANCELLED', 'INVALID_ARCHIVE', 'RESOURCE_LIMIT', 'NO_SUPPORTED_WORKOUTS',
+              'DEPENDENCY_LOAD_FAILED', 'DEPENDENCY_INVALID', 'MISSING_CAPABILITY', 'WORKER_PROTOCOL_ERROR', 'INTERNAL_ERROR'];
+            finish(makeFailure(codes.includes(message.code) ? message.code : 'INTERNAL_ERROR'));
+          } else if (message.type === 'complete' && ready) {
+            const result = message.result;
+            if (!result || !Array.isArray(result.activities) || !result.activities.length || result.activities.length > 50000) {
+              finish(makeFailure('WORKER_PROTOCOL_ERROR')); return;
+            }
+            try {
+              result.activities = result.activities.map(activity => {
+                const startTime = new Date(activity.startTime);
+                const local = activity.sourceLocalStart;
+                if (!Number.isFinite(startTime.getTime()) || !['Run', 'Bike', 'Swim'].includes(activity.sport) ||
+                    !local || ![local.year, local.month, local.day].every(Number.isInteger)) throw new Error('invalid');
+                const date = new Date(local.year, local.month - 1, local.day);
+                if (date.getFullYear() !== local.year || date.getMonth() + 1 !== local.month || date.getDate() !== local.day) throw new Error('invalid');
+                const monday = new Date(date);
+                monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+                return { ...activity, startTime, date, monday };
+              });
+              finish(null, result);
+            } catch (error) { finish(makeFailure('WORKER_PROTOCOL_ERROR')); }
+          } else finish(makeFailure('WORKER_PROTOCOL_ERROR'));
+        };
+        heartbeat = setInterval(() => {
+          if (!isCurrentImportOperation(operation)) return;
+          const elapsed = Math.floor((Date.now() - lastProgressAt) / 1000);
+          notify({ stage: elapsed >= 60 ? 'Garmin import may be stalled. You can cancel or retry.' : `${phase} ${elapsed}s`,
+            percent: null, stalled: elapsed >= 60 });
+        }, 2000);
+        startupTimeout = setTimeout(() => { if (!ready) finish(makeFailure('WORKER_INIT_TIMEOUT')); }, 30000);
+        try { worker.postMessage({ v: 1, type: 'init', generation: operation.generation }); }
+        catch (error) { finish(makeFailure('WORKER_PROTOCOL_ERROR')); }
+      });
+    }
+
+    async function executeGarminZipImport(file, dependencies = {}) {
+      if (!file) return null;
+      const operation = dependencies.operation || beginImportOperation('personal');
+      const importFile = dependencies.importFile || ((selected, progress) => importGarminInWorker(selected, progress, operation));
+      const recordAnalysis = dependencies.recordAnalysis || recordCompletedAnalysis;
+      try {
+        const result = await importFile(file, progress => {
+          if (isCurrentImportOperation(operation) && dependencies.reportProgress) dependencies.reportProgress(progress);
+        });
+        if (!isCurrentImportOperation(operation)) return null;
+        if (!result || !Array.isArray(result.activities) || !result.activities.length) throw Object.assign(new Error('NO_SUPPORTED_WORKOUTS'), { code: 'NO_SUPPORTED_WORKOUTS' });
+        const dataset = createGarminImportedDataset(result, file.name);
+        if (dependencies.onDatasetPrepared) dependencies.onDatasetPrepared(dataset);
+        if (!isCurrentImportOperation(operation)) return null;
+        (dependencies.applyDataset || applyImportedDataset)(dataset, { openDashboard: true, operation });
+        operation.committed = true;
+        await recordImportOperation(operation, recordAnalysis);
+        return dataset;
+      } catch (error) {
+        if (operation.committed) await recordImportOperation(operation, recordAnalysis);
+        if (!isCurrentImportOperation(operation)) return null;
+        operation.failed = !operation.committed;
+        throw error;
+      }
     }
 
     function importAppleHealthInWorker(file, reportProgress, operation) {
@@ -526,6 +665,7 @@
       hideHeatmapActivityTooltip();
 
       const importLabel = dataset.sourceType === 'sample' ? 'Synthetic sample training data'
+        : dataset.sourceLabel === 'Garmin ZIP import' ? 'Imported Garmin history'
         : dataset.sourceLabel === 'Apple Health ZIP import' ? 'Imported Apple Health history'
         : dataset.sourceLabel === 'TrainingPeaks ZIP import' ? 'Imported TrainingPeaks history' : 'Imported Strava history';
       updateStatusBadge('success', importLabel);
@@ -585,6 +725,7 @@
 
     function hideImportProgressModal() {
       clearAppleHealthRetry();
+      clearGarminRetry();
       const modal = document.getElementById('importProgressModal');
       if (!modal) return;
       stopImportExperienceRotation();
@@ -1106,6 +1247,87 @@
       input.onchange = event => {
         const file = event.target.files && event.target.files[0];
         if (file) return runAppleHealthFileImport(file);
+      };
+      input.click();
+    }
+
+    function formatGarminImportSummary(activityCount, report = {}) {
+      const allowed = new Set(['running', 'cycling', 'swimming', 'walking', 'hiking', 'strength_training', 'yoga', 'rowing',
+        'indoor_rowing', 'cardio', 'fitness_equipment', 'otherUnknown']);
+      const categories = Object.entries(report.unsupportedBySport || {}).filter(([name, value]) =>
+        allowed.has(name) && Number.isSafeInteger(value) && value > 0);
+      const unsupported = categories.reduce((sum, [, value]) => sum + value, 0);
+      const detail = categories.length ? ` (${categories.map(([name, value]) => `${name}: ${value}`).join(', ')})` : '';
+      const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
+      return `${count(activityCount)} workouts imported. ${unsupported} unsupported${detail}, ${count(report.invalidWorkoutCount)} invalid, ${count(report.duplicateCount)} duplicates skipped. ${count(report.skippedRecordingCount)} recordings and ${count(report.skippedRouteCount)} routes unavailable.`;
+    }
+
+    async function runGarminFileImport(file) {
+      if (!file) return;
+      const operation = beginImportOperation('personal');
+      garminRetryFile = file;
+      const status = document.getElementById('garminImportStatus');
+      try {
+        if (status) status.textContent = '';
+        showImportProgressModal();
+        document.getElementById('importProgressError').classList.add('hidden');
+        setImportModalVisualState('loader', true);
+        updateImportProgress(0, 'Reading Garmin export...');
+        const dataset = await executeGarminZipImport(file, { operation, reportProgress: progress => {
+          updateImportProgress(progress.percent, progress.stage);
+          if (progress.stalled) {
+            garminRetryFile = file;
+            document.getElementById('importProgressError').classList.remove('hidden');
+            document.getElementById('garminRetryBtn').classList.remove('hidden');
+            document.getElementById('garminCancelBtn').classList.remove('hidden');
+          }
+        } });
+        if (!dataset || !isCurrentImportOperation(operation)) return;
+        const report = dataset.diagnostics || {};
+        if (status) status.textContent = formatGarminImportSummary(dataset.activities.length, report);
+        updateImportProgress(100, 'Garmin import complete');
+        clearGarminRetry();
+        hideImportProgressModal();
+      } catch (error) {
+        if (!isCurrentImportOperation(operation)) return;
+        const messages = { INVALID_ARCHIVE: 'The Garmin archive is invalid or unreadable.', RESOURCE_LIMIT: 'The Garmin export exceeds a safe resource limit.',
+          NO_SUPPORTED_WORKOUTS: 'No supported running, cycling or swimming workouts were found.',
+          DEPENDENCY_LOAD_FAILED: 'The Garmin importer could not load its dependencies.', CANCELLED: 'Garmin import cancelled.' };
+        const code = error && error.code || 'INTERNAL_ERROR';
+        updateImportProgress(null, operation.committed ? 'Could not display imported data' : 'Garmin import failed', true);
+        document.getElementById('importProgressError').classList.remove('hidden');
+        document.getElementById('importProgressDetail').textContent = `${messages[code] || 'The Garmin import could not be completed.'} Error code: ${code}.`;
+        garminRetryFile = file;
+        document.getElementById('garminRetryBtn').classList.remove('hidden');
+        document.getElementById('garminCancelBtn').classList.add('hidden');
+      }
+    }
+
+    function cancelGarminImport() {
+      if (garminWorkerImport) {
+        dashboardImportGeneration += 1;
+        garminWorkerImport.cancel();
+      }
+      document.getElementById('garminCancelBtn')?.classList.add('hidden');
+      document.getElementById('garminRetryBtn')?.classList.remove('hidden');
+      updateImportProgress(null, 'Garmin import cancelled', true);
+      document.getElementById('importProgressError')?.classList.remove('hidden');
+    }
+
+    function retryGarminImport() {
+      const file = garminRetryFile;
+      if (!file) return;
+      if (garminWorkerImport) cancelGarminImport();
+      return runGarminFileImport(file);
+    }
+
+    function handleGarminIngest() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.zip,application/zip';
+      input.onchange = event => {
+        const file = event.target.files && event.target.files[0];
+        if (file) return runGarminFileImport(file);
       };
       input.click();
     }
